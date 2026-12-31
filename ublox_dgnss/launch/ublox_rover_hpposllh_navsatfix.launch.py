@@ -8,11 +8,6 @@ from launch_ros.descriptions import ComposableNode
 def generate_launch_description():
   """Generate launch description for ublox_dgnss components."""
 
-  namespace = LaunchConfiguration('namespace')
-  device_family = LaunchConfiguration("device_family")
-  device_serial_string = LaunchConfiguration('device_serial_string')
-  frame_id = LaunchConfiguration('frame_id')
-
   log_level_arg = DeclareLaunchArgument(
     "log_level", default_value=TextSubstitution(text="INFO")
   )
@@ -33,6 +28,24 @@ def generate_launch_description():
     description="The frame_id to use in header of published messages"
   )
 
+  return launch.LaunchDescription([
+    log_level_arg,
+    device_family_arg,
+    namespace_arg,
+    device_serial_string_arg,
+    frame_id_arg,
+    launch.actions.OpaqueFunction(function=launch_rover),
+    ])
+
+
+def launch_rover(context):
+  device_family = LaunchConfiguration("device_family").perform(context).upper()
+  correction_key = ('CFG_MSGOUT_UBX_RXM_COR_USB' if device_family in ('X20P', 'X20D')
+                    else 'CFG_MSGOUT_UBX_RXM_RTCM_USB')
+  namespace = LaunchConfiguration('namespace')
+  device_serial_string = LaunchConfiguration('device_serial_string')
+  frame_id = LaunchConfiguration('frame_id')
+
   params = [{"DEVICE_FAMILY": device_family},
             {'DEVICE_SERIAL_STRING': device_serial_string},
             {'FRAME_ID': frame_id},
@@ -42,7 +55,7 @@ def generate_launch_description():
             {'CFG_MSGOUT_UBX_NAV_HPPOSLLH_USB': 1},
             {'CFG_MSGOUT_UBX_NAV_STATUS_USB': 5},
             {'CFG_MSGOUT_UBX_NAV_COV_USB': 1},
-            {'CFG_MSGOUT_UBX_RXM_RTCM_USB': 1}]
+            {correction_key: 1}]
 
   container1 = ComposableNodeContainer(
     name='ublox_dgnss_container',
@@ -77,12 +90,4 @@ def generate_launch_description():
     ]
   )
 
-  return launch.LaunchDescription([
-    log_level_arg,
-    device_family_arg,
-    namespace_arg,
-    device_serial_string_arg,
-    frame_id_arg,
-    container1,
-    container2,
-    ])
+  return [container1, container2]

@@ -3,7 +3,7 @@ Launch a ublox_dgnss_node and a ublox_nav_sat_fix_hp_node for the rover in the
 fixed base and moving rover use case.
 """
 
-from launch import LaunchDescription
+import launch
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration, TextSubstitution
 from launch_ros.actions import ComposableNodeContainer
@@ -11,13 +11,6 @@ from launch_ros.descriptions import ComposableNode
 
 
 def generate_launch_description():
-
-    log_level = LaunchConfiguration("log_level")
-    device_family = LaunchConfiguration("device_family")
-    namespace = LaunchConfiguration("namespace")
-    device_serial_string = LaunchConfiguration("device_serial_string")
-    frame_id = LaunchConfiguration("frame_id")
-
     log_level_arg = DeclareLaunchArgument(
         "log_level", default_value=TextSubstitution(text="INFO")
     )
@@ -36,6 +29,27 @@ def generate_launch_description():
         description="The frame_id to use in header of published messages",
     )
 
+    return launch.LaunchDescription(
+        [
+            log_level_arg,
+            device_family_arg,
+            namespace_arg,
+            device_serial_string_arg,
+            frame_id_arg,
+            launch.actions.OpaqueFunction(function=launch_rover),
+        ]
+    )
+
+
+def launch_rover(context):
+    device_family = LaunchConfiguration("device_family").perform(context).upper()
+    correction_key = ('CFG_MSGOUT_UBX_RXM_COR_USB' if device_family in ('X20P', 'X20D')
+                      else 'CFG_MSGOUT_UBX_RXM_RTCM_USB')
+    log_level = LaunchConfiguration("log_level")
+    namespace = LaunchConfiguration("namespace")
+    device_serial_string = LaunchConfiguration("device_serial_string")
+    frame_id = LaunchConfiguration("frame_id")
+
     params = [
         {"DEVICE_FAMILY": device_family},
         {"DEVICE_SERIAL_STRING": device_serial_string},
@@ -45,15 +59,15 @@ def generate_launch_description():
         {"CFG_RATE_NAV": 100},
         {"CFG_MSGOUT_UBX_NAV_HPPOSLLH_USB": 1},
         {"CFG_MSGOUT_UBX_NAV_COV_USB": 1},
-        {"CFG_MSGOUT_UBX_RXM_RTCM_USB": 1},
+        {correction_key: 1},
         {"CFG_MSGOUT_UBX_NAV_SIG_USB": 1},
         {"CFG_MSGOUT_UBX_NAV_PVT_USB": 1},
         {"CFG_MSGOUT_UBX_NAV_POSLLH_USB": 1},
         {"CFG_MSGOUT_UBX_NAV_RELPOSNED_USB": 1},
         {"CFG_MSGOUT_UBX_NAV_STATUS_USB": 1},
-        {"CFG_MSGOUT_UBX_NAV_SVIN_USB": 1},
-        {"CFG_MSGOUT_UBX_NAV_SOL_USB": 1},
     ]
+    if device_family != "F9R":
+        params.append({"CFG_MSGOUT_UBX_NAV_SVIN_USB": 1})
 
     container1 = ComposableNodeContainer(
         name="ublox_dgnss_container",
@@ -89,14 +103,4 @@ def generate_launch_description():
         ],
     )
 
-    return LaunchDescription(
-        [
-            log_level_arg,
-            device_family_arg,
-            namespace_arg,
-            device_serial_string_arg,
-            frame_id_arg,
-            container1,
-            container2,
-        ]
-    )
+    return [container1, container2]

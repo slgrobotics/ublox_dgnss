@@ -21,6 +21,7 @@ Back to [Main Project Home](https://github.com/slgrobotics/articubot_one/wiki)
 - [NTRIP Client - RTCM messages](#ntrip-client---rtcm-messages)
 - [Fixed Base and Rover](#fixed-base-and-rover)
 - [Moving Base and Rover](#moving-base-and-rover)
+- [Launch profile regression tests](#launch-profile-regression-tests)
 - [Helpful tips](#helpful-tips)
   - [Did the F9 device receive and use the RTCM data?](#did-the-f9-device-receive-and-use-the-rtcm-data)
   - [Was a high precision location calculated?](#was-a-high-precision-location-calculated)
@@ -42,7 +43,7 @@ RTCM messages can be delivered externally. Alternatively, `ntrip_client_node` ca
 
 Work has started on SPARTN support. Basic commands are available to enable it on the device and to confirm that the messages are being used (when delivered to the device).
 
-This driver supports multiple u-blox device families, including ZED-F9P, ZED-F9R, and X20P connected via USB under Ubuntu 22.04/24.04/26.04. The driver uses libusb API 1.0 and automatically adapts to different USB architectures (CDC-ACM for the F9 family, Vendor-Specific for X20P).
+This driver supports multiple u-blox device families, including ZED-F9P, ZED-F9R, ZED-X20P and ZED-X20D connected via USB under Ubuntu 22.04/24.04/26.04. The driver uses libusb API 1.0 and automatically adapts to different USB architectures (CDC-ACM for the F9 family, Vendor-Specific for X20P).
 
 This release works with Rolling, Kilted, Jazzy and Humble.
 
@@ -80,7 +81,7 @@ The X20P device presents multiple USB interfaces:
 
 **Use only the main X20P interface (0x01ab) for full functionality.** See [GitHub Issue #48](https://github.com/aussierobots/ublox_dgnss/issues/48) for technical details.
 
-Two launch files provide 25 Hz output for the X20P main interface.
+Both X20P launch files request a 40 ms measurement interval and one measurement per navigation solution (25 Hz). The second also starts the NavSatFix converter.
 
 ```zsh
 ros2 launch ublox_dgnss ublox_x20p_rover_hpposllh.launch.py
@@ -94,6 +95,12 @@ The generic rover launch file defaults to `F9P`. To select the ZED-X20P main USB
 
 ```zsh
 ros2 launch ublox_dgnss ublox_rover_hpposllh.launch.py device_family:=X20P
+```
+
+Both X20P launch files enable `CFG_MSGOUT_UBX_RXM_COR_USB`. The generic ECEF, LLH, NavSatFix and fixed-base rover launch files select that same key for X20P and X20D and keep `CFG_MSGOUT_UBX_RXM_RTCM_USB` for F9P and F9R. The satellite example requests RXM-COR for all four families and additionally requests RXM-RTCM on F9P and F9R. To inspect X20P correction reports while corrections are arriving, run
+
+```bash
+ros2 topic echo /ubx_rxm_cor
 ```
 
 ## Start commands
@@ -116,7 +123,7 @@ ros2 launch ublox_dgnss ublox_rover_hpposllh.launch.py
 
 ## Services
 
-Four services let you reset the odometer or perform a cold, warm or hot start.
+All families provide cold, warm and hot start services. Only F9P and F9R provide `reset_odo`. The service, parameter and topic examples below assume the default node name and root namespace. For a rover in the `rover` namespace, use `/rover/ublox_dgnss` as the node path.
 
 ``` zsh
 ros2 service call /ublox_dgnss/reset_odo ublox_ubx_interfaces/srv/ResetODO
@@ -136,7 +143,7 @@ ros2 service call /ublox_dgnss/hot_start ublox_ubx_interfaces/srv/HotStart '{res
 
 ## Parameters
 
-Parameter values can be set at any time or passed when the node starts.
+Set receiver selection, frame ID, configuration file and input subscriptions at startup. You can also change supported `CFG_*` settings at runtime. For example, to request one navigation solution every two measurement cycles, run
 
 ``` zsh
 ros2 param set /ublox_dgnss CFG_RATE_NAV 2
@@ -150,15 +157,27 @@ ros2 param get /ublox_dgnss CFG_RATE_NAV
 
 ### UBX Parameters
 
-The following parameters may be set. This is a subset of the full UBX Gen 9 configuration parameter list.
+The driver checks `CFG_*` names against the selected TOML profile. It tries the path supplied in the node parameter `UBX_CONFIG_FILE` first, then the family profile in the installed `ublox_dgnss/config` directory, then the F9P profile and finally the built-in map. Unknown startup keys produce a warning and are ignored.
 
-Values will be as described in the integration manual (without scaling applied). Setting a `CFG_MSGOUT_*` parameter to a value greater than zero enables publication of the corresponding message from `ublox_ubx_msgs`.
+Use raw receiver values. For example, `CFG_RATE_MEAS` is in milliseconds and `CFG_RATE_NAV` counts measurement cycles. A positive `CFG_MSGOUT_UBX_*_USB` value requests USB output from the receiver. ROS publication also requires a corresponding driver publisher.
+
+The list below is a subset across the four shipped profiles. These restrictions apply to the listed keys.
+
+| Profiles | Keys |
+| --- | --- |
+| F9R only | `CFG_SFIMU_*`, `CFG_SFODO_*`, `CFG_MSGOUT_UBX_ESF_*_USB` |
+| F9P and F9R | `CFG_ODO_*`, `CFG_MSGOUT_UBX_NAV_ODO_USB`, `CFG_MSGOUT_UBX_RXM_RTCM_USB`, `CFG_MSGOUT_UBX_RXM_SPARTN_USB` |
+| F9P, X20P and X20D | `CFG_TMODE_*`, `CFG_UART1OUTPROT_RTCM3X`, `CFG_UART2OUTPROT_RTCM3X`, `CFG_USBOUTPROT_RTCM3X`, `CFG_MSGOUT_UBX_NAV_SVIN_USB` |
+| X20D only | `CFG_MSGOUT_UBX_NAV_DAHEADING_USB` |
+
+On X20P, UART1 and UART2 settings control physical ports. The USB UART interfaces (0x050c and 0x050d) are unsupported.
 
     CFG_I2COUTPROT_NMEA
     CFG_INFMSG_NMEA_USB
     CFG_INFMSG_UBX_USB
     CFG_MSGOUT_UBX_NAV_CLOCK_USB
     CFG_MSGOUT_UBX_NAV_COV_USB
+    CFG_MSGOUT_UBX_NAV_DAHEADING_USB
     CFG_MSGOUT_UBX_NAV_DOP_USB
     CFG_MSGOUT_UBX_NAV_EOE_USB
     CFG_MSGOUT_UBX_NAV_HPPOSECEF_USB
@@ -172,6 +191,7 @@ Values will be as described in the integration manual (without scaling applied).
     CFG_MSGOUT_UBX_NAV_PVT_USB
     CFG_MSGOUT_UBX_NAV_RELPOSNED_USB
     CFG_MSGOUT_UBX_NAV_STATUS_USB
+    CFG_MSGOUT_UBX_NAV_SVIN_USB
     CFG_MSGOUT_UBX_NAV_TIMEUTC_USB
     CFG_MSGOUT_UBX_NAV_VELECEF_USB
     CFG_MSGOUT_UBX_NAV_VELNED_USB
@@ -179,6 +199,7 @@ Values will be as described in the integration manual (without scaling applied).
     CFG_MSGOUT_UBX_RXM_RTCM_USB
     CFG_MSGOUT_UBX_RXM_MEASX_USB
     CFG_MSGOUT_UBX_RXM_RAWX_USB
+    CFG_MSGOUT_UBX_RXM_SFRBX_USB
     CFG_MSGOUT_UBX_RXM_SPARTN_USB
     CFG_MSGOUT_UBX_MON_COMMS_USB
     CFG_MSGOUT_UBX_ESF_MEAS_USB
@@ -198,7 +219,7 @@ Values will be as described in the integration manual (without scaling applied).
     CFG_ODO_PROFILE
     CFG_ODO_USE_COG
     CFG_ODO_USE_ODO
-    CFG_ODO_VALLPGAIN
+    CFG_ODO_VELLPGAIN
     CFG_RATE_MEAS
     CFG_RATE_NAV
     CFG_RATE_TIMEREF
@@ -211,6 +232,7 @@ Values will be as described in the integration manual (without scaling applied).
     CFG_UART1OUTPROT_NMEA
     CFG_UART1OUTPROT_RTCM3X
     CFG_UART1OUTPROT_UBX
+    CFG_UART2_BAUDRATE
     CFG_UART2INPROT_NMEA
     CFG_UART2INPROT_RTCM3X
     CFG_UART2INPROT_SPARTN
@@ -219,7 +241,6 @@ Values will be as described in the integration manual (without scaling applied).
     CFG_UART2OUTPROT_RTCM3X
     CFG_UART2OUTPROT_UBX
 
-**Note**: For X20P devices, UART1/UART2 parameters configure the device's physical UART ports, not the USB UART interfaces (0x050c/0x050d) which are not supported.
     CFG_USBINPROT_NMEA
     CFG_USBINPROT_RTCM3X
     CFG_USBINPROT_UBX
@@ -248,15 +269,27 @@ Values will be as described in the integration manual (without scaling applied).
 
 ### Device Identification Parameters
 
-By default, the ublox_dgnss node will search for and connect to the first device which matches the supported u-blox device families. The node automatically detects device families:
+The standalone node defaults to `F9P`. Select the family explicitly because F9P and F9R share USB product ID `0x01a9`, and X20P and X20D share main interface ID `0x01ab`. With an empty serial string, the driver takes the first matching device.
 
-- **F9P/F9R**: Uses product ID 0x01a9 with CDC-ACM USB architecture
-- **X20P**: Uses product ID 0x01ab (main interface) with CDC-ACM USB architecture
-  - ⚠️ UART interfaces 0x050c/0x050d are not supported
+| Launch files | Default family | Additional arguments beyond `device_family` and `log_level` |
+| --- | --- | --- |
+| Generic ECEF, LLH and satellite rover examples | `F9P` | None |
+| X20P and X20D LLH examples | `X20P` or `X20D` | None |
+| All three `*_navsatfix.launch.py` examples | Family indicated by filename, otherwise `F9P` | `namespace` and `device_serial_string` default to empty strings, `frame_id` defaults to `ubx` |
+| Fixed base and rover (`ublox_fb+r_*`) | `F9P` | `namespace` and `frame_id` default to `base` or `rover`. `device_serial_string` defaults to an empty string. |
+| Moving base and rover (`ublox_mb+r_*`) | `F9P` | `device_serial_string` defaults to `Test Base` or `Test Rover`. The namespace and frame are fixed to `base` or `rover`. |
+
+The fixed and moving base launch files reject `F9R` before starting a container because its profile lacks RTCM output settings. The fixed-base rover skips survey-in reporting on F9R. The satellite and moving-base rover examples omit unsupported RTCM output switches on F9R. Passing the profile checks does not establish hardware support for moving-baseline heading.
+
+Inspect a file's arguments without starting the receiver.
+
+```bash
+ros2 launch ublox_dgnss ublox_rover_hpposllh_navsatfix.launch.py --show-args
+```
 
 #### Device Family Selection
 
-The launch file passes `device_family` to the node as `DEVICE_FAMILY`. With `ros2 run`, set the uppercase node parameter directly using `--ros-args -p`.
+Each receiver launch file passes `device_family` to the node as `DEVICE_FAMILY`. With `ros2 run`, set the uppercase node parameter directly using `--ros-args -p`.
 
 ```bash
 # For F9P devices (default)
@@ -267,23 +300,24 @@ ros2 run ublox_dgnss_node ublox_dgnss_node --ros-args -p DEVICE_FAMILY:=F9R
 
 # For X20P devices (main interface 0x01ab only)
 ros2 run ublox_dgnss_node ublox_dgnss_node --ros-args -p DEVICE_FAMILY:=X20P
+
+# For X20D devices
+ros2 run ublox_dgnss_node ublox_dgnss_node --ros-args -p DEVICE_FAMILY:=X20D
 ```
 
 #### Multi-Device Scenarios
 
-If you have multiple devices of the same family attached simultaneously and wish to connect to a specific device, you can specify a launch parameter "DEVICE_SERIAL_STRING":
+Use a distinct USB serial string for each receiver. Check the serial on the main USB interface. It may be empty even when a vendor-specific UART interface has a factory serial. For F9P/F9R, you can program the USB serial with u-center using `CFG-USB-SERIAL_NO_STRx`.
 
-- **F9P/F9R**: Serial string should be programmed using u-center software ("CFG-USB-SERIAL_NO_STRx")
-- **X20P**: Uses factory-programmed iSerial (e.g., "DBENI0OW") which is reliable and unique per device
+Replace `DBENI0OW` with the actual serial. The following alternatives set the node parameters `DEVICE_SERIAL_STRING` and `FRAME_ID` directly or through the lowercase launch arguments. The frame ID defaults to `ubx`. Neither parameter writes a serial or frame ID to the receiver.
 
 ```bash
-# Connect to specific X20P device by serial
-ros2 run ublox_dgnss_node ublox_dgnss_node --ros-args -p DEVICE_FAMILY:=X20P -p DEVICE_SERIAL_STRING:=DBENI0OW
+ros2 run ublox_dgnss_node ublox_dgnss_node --ros-args -p DEVICE_FAMILY:=X20P -p DEVICE_SERIAL_STRING:=DBENI0OW -p FRAME_ID:=gps_link
 ```
 
-The frame ID used in ROS 2 messages for that device can also be specified using the launch parameter "FRAME_ID".
-
-Note: these parameters are not written to the device. They only instruct the node on how to behave.
+```bash
+ros2 launch ublox_dgnss ublox_x20p_rover_hpposllh_navsatfix.launch.py device_serial_string:=DBENI0OW frame_id:=gps_link
+```
 
 ## ROS2 UBX NAV Messages
 
@@ -296,6 +330,7 @@ The driver can publish the following messages. Each includes a `std_msgs/Header 
 /ubx_mon_comms
 /ubx_nav_clock
 /ubx_nav_cov
+/ubx_nav_da_heading
 /ubx_nav_dop
 /ubx_nav_eoe
 /ubx_nav_hp_pos_ecef
@@ -309,6 +344,7 @@ The driver can publish the following messages. Each includes a `std_msgs/Header 
 /ubx_nav_pvt
 /ubx_nav_rel_pos_ned
 /ubx_nav_status
+/ubx_nav_svin
 /ubx_nav_time_utc
 /ubx_nav_vel_ecef
 /ubx_nav_vel_ned
@@ -323,7 +359,7 @@ The driver can publish the following messages. Each includes a `std_msgs/Header 
 
 ```
 
-The following topics are subscribed to
+The driver can subscribe to the following input topics.
 
 ``` zsh
 /ubx_esf_meas_to_device
@@ -333,10 +369,7 @@ The following topics are subscribed to
 /ubx_rxm_spartnkey_to_device
 ```
 
-Each input subscription is gated by a bool parameter; the subscription is only created
-when the parameter is `true`. RTCM and ESF-MEAS default `true` (existing behaviour); the
-RXM correction-input subscriptions default `false` (opt-in). The data received on each
-topic is forwarded straight to the receiver over USB.
+The driver creates input subscriptions at startup when the Boolean parameter is true and the family matches. The input topics use absolute names unless explicitly remapped.
 
 | Parameter | Default | Device family | Subscribed topic | Sends to device |
 | --- | --- | --- | --- | --- |
@@ -348,26 +381,25 @@ topic is forwarded straight to the receiver over USB.
 
 The "device family" column restricts the subscription to that family (set via the
 `DEVICE_FAMILY` parameter). Enabling a restricted input on another family logs a warning
-and does not subscribe. The `/ubx_rxm_spartn` status output is likewise only published on
-the X20P.
+and does not subscribe. The driver creates the `/ubx_rxm_spartn` publisher only for X20P, but the shipped X20P profile omits `CFG_MSGOUT_UBX_RXM_SPARTN_USB`. The F9 profiles include that key without creating the publisher.
 
 For example, to enable L-band PMP input:
 
 ``` zsh
-ros2 run ublox_dgnss_node ublox_dgnss_node --ros-args -p RXM_PMP_INPUT_ENABLED:=True
+ros2 run ublox_dgnss_node ublox_dgnss_node --ros-args -p DEVICE_FAMILY:=X20P -p RXM_PMP_INPUT_ENABLED:=true
 ```
 
 ## ROS2 NAVSATFIX Messages
 
 In addition to the UBX NAV messages shown above, [NavSatFix messages](https://docs.ros2.org/latest/api/sensor_msgs/msg/NavSatFix.html) can also be published on the `/fix` topic.
 
-Note that this node relies on (and hence subscribes to) three UBX NAV messages, namely `/ubx_nav_hp_pos_llh`, `/ubx_nav_cov` and `/ubx_nav_status`.
+Start the driver and the `ublox_nav_sat_fix_hp_node` converter together with a NavSatFix launch file.
 
-If the u-blox device is not configured to publish these three messages, the NavSatFix message will likewise not be published.
-
-``` zsh
-/fix
+```zsh
+ros2 launch ublox_dgnss ublox_rover_hpposllh_navsatfix.launch.py
 ```
+
+Each `/ubx_nav_hp_pos_llh` message triggers publication. The converter uses the latest status from `/ubx_nav_status` and covariance from `/ubx_nav_cov`. It can publish before either arrives. Covariance is marked unknown until the first covariance message arrives. The converter does not match the three inputs by GPS epoch.
 
 ## NTRIP Client - RTCM messages
 
@@ -376,16 +408,23 @@ The included NTRIP client retrieves binary RTCM data from an internet-based NTRI
 An example launch file is provided. Set the values to match your NTRIP caster.
 
 ``` zsh
-ros2 launch ublox_dgnss ntrip_client.launch.py use_https:=true host:=ntrip.data.gnss.ga.gov.au port:=443 mountpoint:=MBCH00AUS0 username:=username password:=password
+ros2 launch ublox_dgnss ntrip_client.launch.py use_https:=true host:=ntrip.data.gnss.ga.gov.au port:=443 mountpoint:=MBCH00AUS0
 ```
 
-The launch file also accepts the environment variables `NTRIP_USERNAME` and `NTRIP_PASSWORD` so you can keep credentials out of the launch scripts.
+Set `NTRIP_USERNAME` and `NTRIP_PASSWORD` in the environment before launching. They supply defaults for the `username` and `password` launch arguments. The client publishes on `/ntrip_client/rtcm`.
 
 ## Fixed Base and Rover
 
 This package supports the use case where a fixed base station is set up to emit RTCM data and a moving rover consumes the emitted RTCM data for improved location accuracy as it moves. The base is set up to perform the survey-in procedure and, once finished, emit RTCM messages.
 
-Example launch files are provided for this use case. Run `ublox_fb+r_base.launch.py` for the fixed base and `ublox_fb+r_rover.launch.py` for the moving rover.
+Start the base and rover in separate terminals, substituting the two USB serial strings. The rover remaps its correction input to `/base/rtcm`. Changing the base namespace alone does not change that remapping.
+
+```bash
+ros2 launch ublox_dgnss ublox_fb+r_base.launch.py device_serial_string:=BASE_SERIAL
+ros2 launch ublox_dgnss ublox_fb+r_rover.launch.py device_serial_string:=ROVER_SERIAL
+```
+
+The fixed-base rover requests NAV-PVT and NAV-STATUS. With the default namespace, monitor `/rover/ubx_nav_pvt` and `/rover/ubx_nav_status`.
 
 ## Moving Base and Rover
 
@@ -399,7 +438,61 @@ Example launch configuration files are included as "ublox_mb+r_base.launch.py" a
 
 Both base and rover will output position data which can be used to publish NavSatFix messages (as described above).  The rover also outputs heading data via UBX-NAV-RELPOSNED messages.  Refer to Section 2.4 "Using the heading output" in the app note for more information.
 
-Note: as this mode requires two ZED-F9P devices connected simultaneously, you will need to configure each device with a different serial string and specify these in the launch files. See [Device Identification Parameters](#device-identification-parameters). For X20P devices, the factory-programmed iSerial can be used directly without additional configuration.
+Both moving-base launch files set `CFG_UART2_BAUDRATE` to 460800 for the wired RTCM link. The base transmits corrections on UART2 and the rover receives them on UART2.
+
+Supply the distinct serial strings described in [Device Identification Parameters](#device-identification-parameters). Run each command in a separate terminal. These examples publish `/base/fix` and `/rover/fix`.
+
+```bash
+ros2 launch ublox_dgnss ublox_mb+r_base.launch.py device_serial_string:=BASE_SERIAL
+ros2 launch ublox_dgnss ublox_mb+r_rover.launch.py device_serial_string:=ROVER_SERIAL
+```
+
+## Launch profile regression tests
+
+Run these tests after editing a generic receiver launch file or a device
+profile. They resolve the parameters that would reach the driver without
+starting ROS nodes or opening a USB device. No receiver is required.
+
+With ROS 2 sourced and the package's test dependencies installed, run
+pytest from the repository root. The examples assume a checkout in
+`~/gps_ws/src/ublox_dgnss`. On Humble with Python 3.10, the tests use
+`python3-tomli` to read TOML files. Python 3.11 and later include `tomllib`.
+
+```bash
+cd ~/gps_ws/src/ublox_dgnss
+python3 -m pytest -q ublox_dgnss/test/test_launch_profiles.py
+```
+
+Expect **32 passed** for eight generic launch files across F9P, F9R,
+X20P and X20D. Two cases pass when the launch correctly rejects an F9R
+fixed or moving base before creating a container. The other 30 cases
+check the following settings where applicable.
+
+| Check | Expected result |
+| --- | --- |
+| Family selection | Omitting `device_family` selects F9P. Lowercase overrides resolve to F9R, X20P or X20D. |
+| Parameter names | Parameter groups have no duplicate keys. Every `CFG` key appears in the selected TOML profile's include list. |
+| Correction reports | Generic and fixed-base rovers request RXM-RTCM on F9 and RXM-COR on X20 at rate 1. The satellite example uses rate 20 and requests RXM-COR on all families. |
+| Fixed base | `CFG_TMODE_MODE` is 1 for survey-in. |
+| Moving base and rover | UART2 runs at 460800 baud with RTCM output enabled on the base and input enabled on the rover. |
+
+To run the same suite through colcon in a workspace with the package
+dependencies already built and sourced, use
+
+```bash
+cd ~/gps_ws
+colcon build --packages-select ublox_dgnss --cmake-args -DBUILD_TESTING=ON
+colcon test --packages-select ublox_dgnss --ctest-args -R '^launch_profiles$'
+colcon test-result --test-result-base build/ublox_dgnss --verbose
+```
+
+Here, `colcon test-result` counts the CTest wrapper alongside the 32 pytest
+cases, so a successful run reports 33 tests and zero failures.
+
+A pytest failure identifies the launch file and family. Compare the failing
+key with the matching profile in `ublox_dgnss/config`. The suite excludes
+the dedicated X20 launch files and NTRIP client. It cannot verify receiver
+firmware behavior or the physical RTCM link.
 
 ## Helpful tips
 
@@ -451,7 +544,7 @@ ttff: 709
 msss: 3416912
 ```
 
-A `gps_fix.fix_type` of 3 indicates a 3D fix. The `diff_soln` and `diff_corr` flags indicate whether differential correction has occurred.
+A `gps_fix.fix_type` of 3 indicates a 3D fix. `diff_corr` indicates that differential corrections are available. `diff_soln` indicates that corrections were applied.
 
 ### How precise is my solution?
 

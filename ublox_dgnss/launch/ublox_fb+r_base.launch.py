@@ -13,12 +13,6 @@ from launch_ros.descriptions import ComposableNode
 def generate_launch_description():
     """Generate launch description for ublox_dgnss components."""
 
-    log_level = LaunchConfiguration("log_level")
-    device_family = LaunchConfiguration("device_family")
-    namespace = LaunchConfiguration("namespace")
-    device_serial_string = LaunchConfiguration("device_serial_string")
-    frame_id = LaunchConfiguration("frame_id")
-
     log_level_arg = DeclareLaunchArgument(
         "log_level", default_value=TextSubstitution(text="INFO")
     )
@@ -37,6 +31,27 @@ def generate_launch_description():
         default_value="base",
         description="The frame_id to use in header of published messages",
     )
+
+    return launch.LaunchDescription(
+        [
+            log_level_arg,
+            device_family_arg,
+            namespace_arg,
+            device_serial_string_arg,
+            frame_id_arg,
+            launch.actions.OpaqueFunction(function=launch_base),
+        ]
+    )
+
+
+def launch_base(context):
+    device_family = LaunchConfiguration("device_family").perform(context).upper()
+    if device_family == "F9R":
+        raise RuntimeError("F9R cannot serve as a base: its profile lacks RTCM output settings")
+    log_level = LaunchConfiguration("log_level")
+    namespace = LaunchConfiguration("namespace")
+    device_serial_string = LaunchConfiguration("device_serial_string")
+    frame_id = LaunchConfiguration("frame_id")
 
     params_base = [
         {"DEVICE_FAMILY": device_family},
@@ -80,13 +95,4 @@ def generate_launch_description():
         ],
     )
 
-    return launch.LaunchDescription(
-        [
-            log_level_arg,
-            device_family_arg,
-            namespace_arg,
-            device_serial_string_arg,
-            frame_id_arg,
-            container_base,
-        ]
-    )
+    return [container_base]

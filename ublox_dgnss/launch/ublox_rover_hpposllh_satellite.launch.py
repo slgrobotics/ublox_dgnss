@@ -9,8 +9,6 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
   """Generate launch description for ublox_dgnss components."""
 
-  device_family = LaunchConfiguration("device_family")
-
   log_level_arg = DeclareLaunchArgument(
     "log_level", default_value=TextSubstitution(text="INFO")
   )
@@ -18,11 +16,20 @@ def generate_launch_description():
     "device_family", default_value=TextSubstitution(text="F9P")
   )
 
+  return launch.LaunchDescription([
+    log_level_arg,
+    device_family_arg,
+    launch.actions.OpaqueFunction(function=launch_rover),
+    ])
+
+
+def launch_rover(context):
+  device_family = LaunchConfiguration("device_family").perform(context).upper()
+
   params = [{"DEVICE_FAMILY": device_family},
             {'CFG_USBOUTPROT_NMEA': False},
             {'CFG_UART1OUTPROT_UBX': False},
             {'CFG_UART1OUTPROT_NMEA': False},
-            {'CFG_UART1OUTPROT_RTCM3X': False},
             {'CFG_RATE_MEAS': 200},
             {'CFG_RATE_NAV': 2},
             {'CFG_SEC_SPOOFDET_SIM_SIG_DIS': False},
@@ -35,10 +42,13 @@ def generate_launch_description():
             {'CFG_MSGOUT_UBX_NAV_SIG_USB': 20},
             {'CFG_MSGOUT_UBX_SEC_SIG_USB': 20},
             {'CFG_MSGOUT_UBX_SEC_SIGLOG_USB': 20},
-            {'CFG_MSGOUT_UBX_RXM_RTCM_USB': 20},
             {'CFG_MSGOUT_UBX_RXM_COR_USB': 20},
             {'CFG_MSGOUT_UBX_RXM_RAWX_USB': 20},
             {'CFG_MSGOUT_UBX_RXM_MEASX_USB': 20}]
+  if device_family in ('F9P', 'F9R'):
+    params.append({'CFG_MSGOUT_UBX_RXM_RTCM_USB': 20})
+  if device_family != 'F9R':
+    params.append({'CFG_UART1OUTPROT_RTCM3X': False})
 
   container1 = ComposableNodeContainer(
     name='ublox_dgnss_container',
@@ -56,8 +66,4 @@ def generate_launch_description():
     ]
   )
 
-  return launch.LaunchDescription([
-    log_level_arg,
-    device_family_arg,
-    container1,
-    ])
+  return [container1]

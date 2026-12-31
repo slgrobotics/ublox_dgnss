@@ -9,9 +9,6 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
   """Generate launch description for ublox_dgnss components."""
 
-  device_serial_string = LaunchConfiguration('device_serial_string')
-  device_family = LaunchConfiguration("device_family")
-
   log_level_arg = DeclareLaunchArgument(
     "log_level", default_value=TextSubstitution(text="INFO")
   )
@@ -23,6 +20,20 @@ def generate_launch_description():
     default_value="Test Base",
     description="Serial string of the device to use"
   )
+
+  return launch.LaunchDescription([
+    log_level_arg,
+    device_family_arg,
+    device_serial_string_arg,
+    launch.actions.OpaqueFunction(function=launch_base),
+    ])
+
+
+def launch_base(context):
+  device_family = LaunchConfiguration("device_family").perform(context).upper()
+  if device_family == "F9R":
+    raise RuntimeError("F9R cannot serve as a base: its profile lacks RTCM output settings")
+  device_serial_string = LaunchConfiguration('device_serial_string')
 
   params_base= [
             {"DEVICE_FAMILY": device_family},
@@ -108,10 +119,4 @@ def generate_launch_description():
     ]
   )
 
-  return launch.LaunchDescription([
-    log_level_arg,
-    device_family_arg,
-    device_serial_string_arg,
-    container_base,
-    container_navsatfix,
-    ])
+  return [container_base, container_navsatfix]

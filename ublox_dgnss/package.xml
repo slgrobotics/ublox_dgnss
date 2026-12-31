@@ -16,6 +16,10 @@
   <depend>ublox_nav_sat_fix_hp_node</depend>
   <depend>ntrip_client_node</depend>
 
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>launch_ros</test_depend>
+  <test_depend condition="$ROS_DISTRO == 'humble'">python3-tomli</test_depend>
+
   <export>
     <build_type>ament_cmake</build_type>
   </export>

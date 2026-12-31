@@ -19,4 +19,9 @@ install(
   FILES_MATCHING PATTERN "*.toml"
 )
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(launch_profiles test/test_launch_profiles.py)
+endif()
+
 ament_package()

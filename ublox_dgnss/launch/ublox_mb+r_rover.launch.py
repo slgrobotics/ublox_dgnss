@@ -9,9 +9,6 @@ from launch.substitutions import LaunchConfiguration
 def generate_launch_description():
   """Generate launch description for ublox_dgnss components."""
 
-  device_family = LaunchConfiguration("device_family")
-  device_serial_string = LaunchConfiguration('device_serial_string')
-
   log_level_arg = DeclareLaunchArgument(
     "log_level", default_value=TextSubstitution(text="INFO")
   )
@@ -23,6 +20,18 @@ def generate_launch_description():
     default_value="Test Rover",
     description="Serial string of the device to use"
   )
+
+  return launch.LaunchDescription([
+    log_level_arg,
+    device_family_arg,
+    device_serial_string_arg,
+    launch.actions.OpaqueFunction(function=launch_rover),
+    ])
+
+
+def launch_rover(context):
+  device_family = LaunchConfiguration("device_family").perform(context).upper()
+  device_serial_string = LaunchConfiguration('device_serial_string')
 
   params_rover = [
             {"DEVICE_FAMILY": device_family},
@@ -38,18 +47,16 @@ def generate_launch_description():
             {'CFG_UART1INPROT_RTCM3X': False},
             {'CFG_UART1INPROT_UBX': False},
             {'CFG_UART1OUTPROT_NMEA': False},
-            {'CFG_UART1OUTPROT_RTCM3X': False},
             {'CFG_UART1OUTPROT_UBX': False},
 
             # set UART2 baud rate to 460800
-            {'CFG-UART2-BAUDRATE': 0x70800},
+            {'CFG_UART2_BAUDRATE': 0x70800},
 
             # receive RTCM messages only (from base) on UART2
             {'CFG_UART2INPROT_NMEA': False},
             {'CFG_UART2INPROT_RTCM3X': True},
             {'CFG_UART2INPROT_UBX': False},
             {'CFG_UART2OUTPROT_NMEA': False},
-            {'CFG_UART2OUTPROT_RTCM3X': False},
             {'CFG_UART2OUTPROT_UBX': False},
 
             # send/receive UBX messages only on USB
@@ -57,7 +64,6 @@ def generate_launch_description():
             {'CFG_USBINPROT_RTCM3X': False},
             {'CFG_USBINPROT_UBX': True},
             {'CFG_USBOUTPROT_NMEA': False},
-            {'CFG_USBOUTPROT_RTCM3X': False},
             {'CFG_USBOUTPROT_UBX': True},
 
             # messages required for navsatfix calcs by ROS node
@@ -69,6 +75,12 @@ def generate_launch_description():
             # output relative position messages
             {'CFG_MSGOUT_UBX_NAV_RELPOSNED_USB': 0x1},
             ]
+  if device_family != 'F9R':
+    params_rover.extend([
+      {'CFG_UART1OUTPROT_RTCM3X': False},
+      {'CFG_UART2OUTPROT_RTCM3X': False},
+      {'CFG_USBOUTPROT_RTCM3X': False},
+    ])
 
   container_rover = ComposableNodeContainer(
     name='ublox_dgnss_rover',
@@ -103,10 +115,4 @@ def generate_launch_description():
     ]
   )
 
-  return launch.LaunchDescription([
-    log_level_arg,
-    device_family_arg,
-    device_serial_string_arg,
-    container_rover,
-    container_navsatfix,
-    ])
+  return [container_rover, container_navsatfix]

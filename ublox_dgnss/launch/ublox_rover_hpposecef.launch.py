@@ -16,13 +16,25 @@ def generate_launch_description():
     "device_family", default_value=TextSubstitution(text="F9P")
   )
 
-  params = [{'DEVICE_FAMILY': LaunchConfiguration("device_family")},
+  return launch.LaunchDescription([
+    log_level_arg,
+    device_family_arg,
+    launch.actions.OpaqueFunction(function=launch_rover),
+    ])
+
+
+def launch_rover(context):
+  device_family = LaunchConfiguration("device_family").perform(context).upper()
+  correction_key = ('CFG_MSGOUT_UBX_RXM_COR_USB' if device_family in ('X20P', 'X20D')
+                    else 'CFG_MSGOUT_UBX_RXM_RTCM_USB')
+
+  params = [{'DEVICE_FAMILY': device_family},
             {'CFG_USBOUTPROT_NMEA': False},
             {'CFG_RATE_MEAS': 100},
             {'CFG_RATE_NAV': 1},
             {'CFG_MSGOUT_UBX_NAV_HPPOSECEF_USB': 1},
             {'CFG_MSGOUT_UBX_NAV_STATUS_USB': 5},
-            {'CFG_MSGOUT_UBX_RXM_RTCM_USB': 1}
+            {correction_key: 1}
             ]
 
   container1 = ComposableNodeContainer(
@@ -41,8 +53,4 @@ def generate_launch_description():
     ]
   )
 
-  return launch.LaunchDescription([
-    log_level_arg,
-    device_family_arg,
-    container1,
-    ])
+  return [container1]
