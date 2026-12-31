@@ -1,3 +1,7 @@
+> this branch is focused on fixing bugs and works with my robots. See [this guide](https://github.com/slgrobotics/articubot_one/blob/lyrical/scripts/u-blox/README.md) for details.
+
+--------------
+
 # ublox-dgnss
 
 This usb based driver is focused on UBLOX  UBX messaging, for a DGNSS rover and base station. High precision data is available.
